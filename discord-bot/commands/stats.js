@@ -21,6 +21,24 @@ statsCommand.addStringOption((option) =>
     .setMinLength(17),
 );
 
+export const sendStatsError = async (interaction) => {
+  const message = { content: 'Произошла ошибка.' };
+
+  try {
+    if (interaction.deferred) {
+      await interaction.editReply(message);
+      return;
+    }
+    if (interaction.replied) {
+      await interaction.followUp({ ...message, ephemeral: true });
+      return;
+    }
+    await interaction.reply({ ...message, ephemeral: true });
+  } catch (responseError) {
+    console.error('Не удалось отправить сообщение об ошибке /stats:', responseError);
+  }
+};
+
 const execute = async (interaction) => {
   try {
     const channelId = interaction.channelId;
@@ -43,10 +61,8 @@ const execute = async (interaction) => {
       );
     }
   } catch (error) {
-    await interaction.reply({
-      content: 'Произошла ошибка.',
-      ephemeral: true,
-    });
+    console.error('Ошибка выполнения команды /stats:', error);
+    await sendStatsError(interaction);
   }
 };
 
