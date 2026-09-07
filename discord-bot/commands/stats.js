@@ -3,6 +3,7 @@ import { config } from 'dotenv';
 import options from '../config.js';
 import getStatsOnDiscord from '../utility/getStatsOnDiscord.js';
 import getStatsOnDiscordWithoutSteamID from '../utility/getStatsOnDiscordWithoutSteamID.js';
+import { createStatsExecutor } from './stats-handler.js';
 config();
 
 const { statsChannelID } = options;
@@ -21,49 +22,11 @@ statsCommand.addStringOption((option) =>
     .setMinLength(17),
 );
 
-export const sendStatsError = async (interaction) => {
-  const message = { content: 'Произошла ошибка.' };
-
-  try {
-    if (interaction.deferred) {
-      await interaction.editReply(message);
-      return;
-    }
-    if (interaction.replied) {
-      await interaction.followUp({ ...message, ephemeral: true });
-      return;
-    }
-    await interaction.reply({ ...message, ephemeral: true });
-  } catch (responseError) {
-    console.error('Не удалось отправить сообщение об ошибке /stats:', responseError);
-  }
-};
-
-const execute = async (interaction) => {
-  try {
-    const channelId = interaction.channelId;
-
-    if (channelId !== statsChannelID) {
-      return await interaction.reply({
-        content: "Команда доступна только в канале 'Статистика'",
-        ephemeral: true,
-      });
-    }
-    await interaction.deferReply();
-    const userParam = interaction.options.getString('steamid64');
-    if (userParam) {
-      await getStatsOnDiscord(process.env.DBLINK, userParam, interaction);
-    } else {
-      await getStatsOnDiscordWithoutSteamID(
-        process.env.DBLINK,
-        interaction.user.id,
-        interaction,
-      );
-    }
-  } catch (error) {
-    console.error('Ошибка выполнения команды /stats:', error);
-    await sendStatsError(interaction);
-  }
-};
+const execute = createStatsExecutor({
+  statsChannelID,
+  getDatabaseLink: () => process.env.DBLINK,
+  getStatsBySteamID: getStatsOnDiscord,
+  getStatsByDiscordID: getStatsOnDiscordWithoutSteamID,
+});
 
 export default { data: statsCommand, execute };

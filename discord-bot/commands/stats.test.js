@@ -1,24 +1,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import options from '../config.js';
+import { createStatsExecutor, sendStatsError } from './stats-handler.js';
 
-const statsMocks = vi.hoisted(() => ({
-  bySteamId: vi.fn(),
-  byDiscordId: vi.fn(),
-}));
-
-vi.mock('../utility/getStatsOnDiscord.js', () => ({
-  default: statsMocks.bySteamId,
-}));
-
-vi.mock('../utility/getStatsOnDiscordWithoutSteamID.js', () => ({
-  default: statsMocks.byDiscordId,
-}));
-
-import statsCommand, { sendStatsError } from './stats.js';
+const statsChannelID = 'stats-channel';
 
 const createInteraction = (steamId = null) => {
   const interaction = {
-    channelId: options.statsChannelID,
+    channelId: statsChannelID,
     deferred: false,
     replied: false,
     user: { id: 'discord-user' },
@@ -44,11 +31,7 @@ const createInteraction = (steamId = null) => {
 };
 
 describe('/stats error responses', () => {
-  afterEach(() => {
-    vi.restoreAllMocks();
-    statsMocks.bySteamId.mockReset();
-    statsMocks.byDiscordId.mockReset();
-  });
+  afterEach(() => vi.restoreAllMocks());
 
   it('uses reply before the interaction is acknowledged', async () => {
     const interaction = createInteraction();
@@ -92,34 +75,43 @@ describe('/stats error responses', () => {
 
   it('does not rethrow when Discord rejects the error response', async () => {
     const interaction = createInteraction();
-    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const logger = { error: vi.fn() };
     interaction.reply.mockRejectedValueOnce(new Error('Discord unavailable'));
 
-    await expect(sendStatsError(interaction)).resolves.toBeUndefined();
-    expect(consoleError).toHaveBeenCalledOnce();
+    await expect(sendStatsError(interaction, logger)).resolves.toBeUndefined();
+    expect(logger.error).toHaveBeenCalledOnce();
   });
 });
 
 describe('/stats execution', () => {
-  afterEach(() => {
-    vi.restoreAllMocks();
-    statsMocks.bySteamId.mockReset();
-    statsMocks.byDiscordId.mockReset();
-  });
+  const createExecute = () => {
+    const dependencies = {
+      statsChannelID,
+      getDatabaseLink: vi.fn().mockReturnValue('mongodb://test'),
+      getStatsBySteamID: vi.fn(),
+      getStatsByDiscordID: vi.fn(),
+      logger: { error: vi.fn() },
+    };
+    return { dependencies, execute: createStatsExecutor(dependencies) };
+  };
+
+  afterEach(() => vi.restoreAllMocks());
 
   it('edits the deferred response when statistics loading fails', async () => {
     const interaction = createInteraction('76561190000000000');
-    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
-    statsMocks.bySteamId.mockRejectedValueOnce(new Error('Render failed'));
+    const { dependencies, execute } = createExecute();
+    dependencies.getStatsBySteamID.mockRejectedValueOnce(
+      new Error('Render failed'),
+    );
 
-    await statsCommand.execute(interaction);
+    await execute(interaction);
 
     expect(interaction.deferReply).toHaveBeenCalledOnce();
     expect(interaction.editReply).toHaveBeenCalledWith({
       content: 'Произошла ошибка.',
     });
     expect(interaction.reply).not.toHaveBeenCalled();
-    expect(consoleError).toHaveBeenCalledWith(
+    expect(dependencies.logger.error).toHaveBeenCalledWith(
       'Ошибка выполнения команды /stats:',
       expect.any(Error),
     );
@@ -127,29 +119,47 @@ describe('/stats execution', () => {
 
   it('loads statistics by SteamID after deferring the response', async () => {
     const interaction = createInteraction('76561190000000000');
-    statsMocks.bySteamId.mockResolvedValueOnce(undefined);
+    const { dependencies, execute } = createExecute();
+    dependencies.getStatsBySteamID.mockResolvedValueOnce(undefined);
 
-    await statsCommand.execute(interaction);
+    await execute(interaction);
 
-    expect(statsMocks.bySteamId).toHaveBeenCalledWith(
-      process.env.DBLINK,
+    expect(dependencies.getStatsBySteamID).toHaveBeenCalledWith(
+      'mongodb://test',
       '76561190000000000',
       interaction,
     );
-    expect(statsMocks.byDiscordId).not.toHaveBeenCalled();
+    expect(dependencies.getStatsByDiscordID).not.toHaveBeenCalled();
   });
 
   it('loads statistics by Discord ID when SteamID is omitted', async () => {
     const interaction = createInteraction();
-    statsMocks.byDiscordId.mockResolvedValueOnce(undefined);
+    const { dependencies, execute } = createExecute();
+    dependencies.getStatsByDiscordID.mockResolvedValueOnce(undefined);
 
-    await statsCommand.execute(interaction);
+    await execute(interaction);
 
-    expect(statsMocks.byDiscordId).toHaveBeenCalledWith(
-      process.env.DBLINK,
+    expect(dependencies.getStatsByDiscordID).toHaveBeenCalledWith(
+      'mongodb://test',
       'discord-user',
       interaction,
     );
-    expect(statsMocks.bySteamId).not.toHaveBeenCalled();
+    expect(dependencies.getStatsBySteamID).not.toHaveBeenCalled();
+  });
+
+  it('replies immediately without querying statistics in another channel', async () => {
+    const interaction = createInteraction();
+    interaction.channelId = 'another-channel';
+    const { dependencies, execute } = createExecute();
+
+    await execute(interaction);
+
+    expect(interaction.reply).toHaveBeenCalledWith({
+      content: "Команда доступна только в канале 'Статистика'",
+      ephemeral: true,
+    });
+    expect(interaction.deferReply).not.toHaveBeenCalled();
+    expect(dependencies.getStatsBySteamID).not.toHaveBeenCalled();
+    expect(dependencies.getStatsByDiscordID).not.toHaveBeenCalled();
   });
 });
