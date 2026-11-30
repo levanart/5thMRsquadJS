@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 
 type GameVehicleClass = 'logi' | 'transport' | 'heli' | 'armor';
 
-// buildMaps.ts copies this versioned data next to the compiled bundle.
+// scripts/build-maps.mjs copies this versioned data next to the compiled bundle.
 export const squadAssets = JSON.parse(
   readFileSync(new URL('./squad-assets.json', import.meta.url), 'utf8'),
 ) as {
