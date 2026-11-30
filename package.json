@@ -11,7 +11,7 @@
     "start:prod": "yarn build && node lib/index.js",
     "lint:check": "tsc --noEmit && eslint --ext .ts src/ && prettier src/ --check --ignore-unknown",
     "lint:format": "eslint --fix --ext .ts src/ && prettier src/ --write --ignore-unknown",
-    "build": "rollup -c rollup.config.js && ts-node src/buildMaps.ts",
+    "build": "rollup -c rollup.config.js && node scripts/build-maps.mjs",
     "test": "vitest run",
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage",
@@ -22,13 +22,13 @@
     "prepare": "husky install"
   },
   "dependencies": {
-    "axios": "^1.11.0",
+    "axios": "^1.21.1",
     "chalk": "^5.3.0",
     "date-fns": "^2.30.0",
     "mariadb": "^3.4.5",
     "mongodb": "^6.5.0",
-    "sequelize": "^6.37.7",
-    "squad-logs": "github:lACTEPUKCl/squad-logs#master",
+    "sequelize": "^6.37.8",
+    "squad-logs": "github:lACTEPUKCl/squad-logs#f8f5917432f4f084f8590a3027149c05b5316f14",
     "squad-rcon": "^1.1.8",
     "zod": "^3.23.8"
   },
@@ -49,5 +49,9 @@
     "tslib": "^2.6.2",
     "typescript": "^5.2.2",
     "vitest": "^2.1.8"
+  },
+  "resolutions": {
+    "lodash": "^4.18.1",
+    "moment": "^2.31.0"
   }
 }

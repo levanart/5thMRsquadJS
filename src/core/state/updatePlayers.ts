@@ -1,68 +1,61 @@
 import { TPlayer } from 'squad-rcon';
-import { EVENTS, UPDATERS_REJECT_TIMEOUT } from '../../constants';
+import { EVENTS } from '../../constants';
 import { getServersState } from '../../serversState';
+import { requestState } from './request-state';
 
 export const updatePlayers = async (id: number) => {
-  const { execute, coreListener, logger } = getServersState(id);
+  const state = getServersState(id);
+  const { coreListener, logger } = state;
 
   logger.log('Updating players');
 
-  execute(EVENTS.LIST_PLAYERS);
+  return requestState<TPlayer[]>(state, EVENTS.LIST_PLAYERS, (data) => {
+    const previous = new Map(state.players?.map((p) => [p.steamID, p]));
+    state.players = data.map((player) => {
+      const playerFound = previous.get(player.steamID);
 
-  return new Promise((res) => {
-    coreListener.once(EVENTS.LIST_PLAYERS, (data: TPlayer[]) => {
-      const state = getServersState(id);
-      state.players = data.map((player) => {
-        const playerFound = state.players?.find(
-          (p) => p.steamID === player.steamID,
-        );
+      if (playerFound) {
+        if (player.teamID !== playerFound.teamID)
+          coreListener.emit(EVENTS.PLAYER_TEAM_CHANGED, {
+            player: player,
+            oldTeamID: playerFound.teamID,
+            newTeamID: player.teamID,
+          });
+        if (player.squadID !== playerFound.squadID)
+          coreListener.emit(EVENTS.PLAYER_SQUAD_CHANGED, {
+            player: player,
+            oldSquadID: playerFound.squadID,
+            newSquadID: player.squadID,
+          });
 
-        if (playerFound) {
-          if (player.teamID !== playerFound.teamID)
-            coreListener.emit(EVENTS.PLAYER_TEAM_CHANGED, {
-              player: player,
-              oldTeamID: playerFound.teamID,
-              newTeamID: player.teamID,
-            });
-          if (player.squadID !== playerFound.squadID)
-            coreListener.emit(EVENTS.PLAYER_SQUAD_CHANGED, {
-              player: player,
-              oldSquadID: playerFound.squadID,
-              newSquadID: player.squadID,
-            });
+        if (player.role !== playerFound.role)
+          coreListener.emit(EVENTS.PLAYER_ROLE_CHANGED, {
+            player: player,
+            oldRole: playerFound.role,
+            newRole: player.role,
+            isLeader: player.isLeader,
+          });
 
-          if (player.role !== playerFound.role)
-            coreListener.emit(EVENTS.PLAYER_ROLE_CHANGED, {
-              player: player,
-              oldRole: playerFound.role,
-              newRole: player.role,
-              isLeader: player.isLeader,
-            });
-
-          if (player.isLeader !== playerFound.isLeader) {
-            coreListener.emit(EVENTS.PLAYER_LEADER_CHANGED, {
-              player: player,
-              oldRole: playerFound.role,
-              newRole: player.role,
-              isLeader: player.isLeader,
-            });
-          }
-
-          return {
-            ...playerFound,
-            ...player,
-          };
+        if (player.isLeader !== playerFound.isLeader) {
+          coreListener.emit(EVENTS.PLAYER_LEADER_CHANGED, {
+            player: player,
+            oldRole: playerFound.role,
+            newRole: player.role,
+            isLeader: player.isLeader,
+          });
         }
 
-        return player;
-      });
+        return {
+          ...playerFound,
+          ...player,
+        };
+      }
 
-      coreListener.emit(EVENTS.UPDATED_PLAYERS, state.players);
-
-      logger.log('Updated players');
-      res(true);
+      return player;
     });
 
-    setTimeout(() => res(true), UPDATERS_REJECT_TIMEOUT);
+    coreListener.emit(EVENTS.UPDATED_PLAYERS, state.players);
+
+    logger.log('Updated players');
   });
 };

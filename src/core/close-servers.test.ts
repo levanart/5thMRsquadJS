@@ -36,4 +36,17 @@ describe('closeServers', () => {
 
     expect(bad.logs.close).toHaveBeenCalledTimes(1);
   });
+
+  it('does not hang indefinitely on an unresponsive RCON close', async () => {
+    const bad = server(1);
+    bad.rcon.close = () => new Promise(() => {});
+    const onError = vi.fn();
+    await closeServers([bad], {
+      destroyManager: vi.fn(),
+      onError,
+      timeoutMs: 10,
+    });
+    expect(onError).toHaveBeenCalledWith('rcon[1]', expect.any(Error));
+    expect(bad.logs.close).toHaveBeenCalledOnce();
+  });
 });

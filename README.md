@@ -11,6 +11,9 @@
 2. Discord-бот в каталоге [`discord-bot`](./discord-bot), который читает эту
    статистику, создаёт карточки игроков и обновляет таблицы лидеров в Discord.
 
+Актуальность игровых данных: Squad SDK 10.6. Источники, обновление каталога и
+совместимость — [SQUAD-DATA.md](./SQUAD-DATA.md).
+
 Оба сервиса рассчитаны на Debian 13 и запускаются через PM2 от `root`. Отдельный
 системный пользователь не создаётся.
 
@@ -21,7 +24,7 @@
 - npm `9.8.1`, входящий в Node.js `18.18.2`.
 - Yarn Classic `1.22.22` для основного сервиса.
 - PM2 для управления процессами.
-- MongoDB для `rnsStats`, рейтингов, истории матчей и Discord-бота.
+- MongoDB 4.2+ для `rnsStats`, рейтингов, истории матчей и Discord-бота (атомарное обновление статистики использует aggregation pipeline).
 - MariaDB только при использовании `officialKothDb`.
 - Сетевой доступ к RCON и журналам серверов Squad.
 
@@ -216,7 +219,7 @@ node -e "JSON.parse(require('fs').readFileSync('/home/5thMRsquadJS/config.json',
 | `adminsFilePath` | Путь к `Admins.cfg`.                             |
 | `mapsName`       | Файл с данными карт, например `vanilla.json`.    |
 | `db`             | Строка подключения к MongoDB.                    |
-| `database`       | Имя базы MongoDB. Discord-бот ожидает `SquadJS`. |
+| `database`       | Имя базы MongoDB. По умолчанию Discord-бот ожидает `SquadJS`; для другой базы задайте `DB_NAME`. |
 | `mapsRegExp`     | Выражение для разбора названий слоёв.            |
 | `ftp`            | Данные удалённого доступа к журналам.            |
 | `plugins`        | Массив подключённых плагинов и их параметров.    |

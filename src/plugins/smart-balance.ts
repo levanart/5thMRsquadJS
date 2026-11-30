@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { EVENTS } from '../constants';
-import { adminBroadcast, adminForceTeamChange } from '../core';
+import { adminBroadcast, adminForceTeamChange } from '../core/commands';
 import { expectedLead, LeadWeights } from '../core/elo';
 import { definePlugin } from '../core/plugin';
 import {

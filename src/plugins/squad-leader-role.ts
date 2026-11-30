@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { EVENTS } from '../constants';
-import { adminDisbandSquad, adminWarn } from '../core';
+import { adminDisbandSquad, adminWarn } from '../core/commands';
 import { definePlugin } from '../core/plugin';
 import { updatePlayers } from '../core/state/updatePlayers';
 import { TPlayer, TPlayerLeaderChanged, TPlayerRoleChanged } from '../types';

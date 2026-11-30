@@ -58,10 +58,12 @@ describe('PluginManager', () => {
 
   it('isolates a failing plugin so others still load', async () => {
     const good = vi.fn();
+    const dispose = vi.fn();
     const bad = definePlugin({
       name: 'bad',
       optionsSchema: z.object({}),
-      setup() {
+      setup(ctx) {
+        ctx.registerDisposable(dispose);
         throw new Error('boom');
       },
     });
@@ -77,6 +79,7 @@ describe('PluginManager', () => {
     await mgr.init([reg(bad), reg(ok)]);
 
     expect(good).toHaveBeenCalledTimes(1);
+    expect(dispose).toHaveBeenCalledOnce();
     expect(mgr.loadedCount).toBe(1);
   });
 

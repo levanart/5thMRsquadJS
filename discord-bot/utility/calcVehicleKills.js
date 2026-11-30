@@ -1,4 +1,16 @@
-async function calcVehicleKills(weapons) {
+import { assetKey, numberValue, squadAssets } from './gameData.js';
+
+const isKnownVehicle = (key) => {
+  const parts = assetKey(key).split('_');
+  while (parts.length > 1) {
+    const type = squadAssets.vehicles[parts.join('_')];
+    if (['armor', 'heli', 'transport'].includes(type)) return true;
+    parts.pop();
+  }
+  return false;
+};
+
+async function calcVehicleKills(weapons = {}) {
   const heavyVehicle = [
     '_pg9v_',
     '_White_ZU23_',
@@ -73,22 +85,16 @@ async function calcVehicleKills(weapons) {
     '_120mm_',
   ];
 
-  // Используем метод reduce для вычисления общей суммы
-  const totalSum = heavyVehicle.reduce((sum, vehicle) => {
-    // Используем метод Object.keys() для получения всех ключей объекта weapons
-    const keys = Object.keys(weapons);
-    // Фильтруем ключи, чтобы найти те, которые содержат название техники из heavyVehicle
-    const matchingKeys = keys.filter((key) => key.includes(vehicle));
-    // Суммируем значения для найденных ключей и добавляем к текущей сумме
-    const sumForVehicle = matchingKeys.reduce((vehicleSum, key) => {
-      return vehicleSum + weapons[key];
-    }, 0);
-    // Добавляем сумму для текущей техники к общей сумме
-    return sum + sumForVehicle;
-  }, 0);
-
-  // Выводим общую сумму
-  return totalSum;
+  const patterns = heavyVehicle.map((pattern) => pattern.toLowerCase());
+  // A log identifier can match several patterns; count every kill only once.
+  return Object.entries(weapons ?? {}).reduce(
+    (sum, [key, count]) =>
+      isKnownVehicle(key) ||
+      patterns.some((pattern) => key.toLowerCase().includes(pattern))
+        ? sum + numberValue(count)
+        : sum,
+    0,
+  );
 }
 
 export default calcVehicleKills;

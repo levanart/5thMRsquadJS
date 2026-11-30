@@ -72,7 +72,8 @@ export default definePlugin({
   setup({ state, options, registerDisposable }) {
     const { listener, logger, id } = state;
     const { eloEnabled, eloMinPlayers, eloDisplayMode } = options;
-    let winner: string;
+    let winner = '';
+    let roundFinalized = false;
 
     let matchStartTime: number = Date.now();
     let matchPlayerStats: Map<string, MatchPlayerStats> = new Map();
@@ -118,11 +119,13 @@ export default definePlugin({
         matchPlayerStats.set(steamID, stats);
       }
       stats.name = name;
-      stats.teamID = teamID;
+      if (teamID) stats.teamID = teamID;
       return stats;
     };
 
     const resetMatchState = () => {
+      winner = '';
+      roundFinalized = false;
       matchStartTime = Date.now();
       matchPlayerStats = new Map();
       matchTickets = [];
@@ -154,6 +157,16 @@ export default definePlugin({
       const sid = data.steamID;
       if (!sid) return;
       const now = Date.now();
+      const previous = curVehicle.get(sid);
+      if (previous) {
+        addVehicleTime(
+          sid,
+          previous.name,
+          classifyVehicle(previous.asset),
+          (now - previous.since) / 1000,
+        );
+        curVehicle.delete(sid);
+      }
       if (data.action === 'enter') {
         curVehicle.set(sid, {
           asset: data.vehicle,
@@ -161,17 +174,6 @@ export default definePlugin({
           name: data.name,
           since: now,
         });
-      } else {
-        const cur = curVehicle.get(sid);
-        curVehicle.delete(sid);
-        if (cur) {
-          addVehicleTime(
-            sid,
-            cur.name,
-            classifyVehicle(cur.asset),
-            (now - cur.since) / 1000,
-          );
-        }
       }
     };
 
@@ -208,10 +210,11 @@ export default definePlugin({
     };
 
     const onRoundEnded = async () => {
-      if (state.skipmap) return;
+      if (state.skipmap || roundFinalized) return;
 
       const { players, currentMap } = state;
       if (!players) return;
+      roundFinalized = true;
 
       const matchEndTime = Date.now();
       const matchID = `${id}_${matchEndTime}_${++matchCounter}`;
@@ -235,6 +238,9 @@ export default definePlugin({
 
       const layerLc = (layer || '').toLowerCase();
       const isSeed = layerLc.includes('seed');
+      const endedWinner = winner;
+      const endedStartTime = matchStartTime;
+      const endedFobs = { ...fobByTeam };
 
       // Финальный снапшот присутствующих: завести запись и зафиксировать
       // лидерство тем, кто остался к концу (на не-seed картах).
@@ -252,35 +258,46 @@ export default definePlugin({
       // т.е. по всем, кто реально играл, а не только по оставшимся к концу.
       // Это закрывает абуз «слил и вышел до конца раунда».
       const updatePlayerGames = async (st: MatchPlayerStats) => {
-        if (!winner) return;
+        if (!endedWinner || !['1', '2'].includes(endedWinner)) return;
         const { teamID, steamID } = st;
         if (!teamID) return;
-        const gameResult = teamID === winner ? 'won' : 'lose';
-        await updateGames(id, steamID, gameResult);
+        const gameResult = teamID === endedWinner ? 'won' : 'lose';
+        await updateGames(id, steamID, gameResult, st.name);
 
         if (st.wasCommander) {
-          const cmdGameResult = teamID === winner ? 'cmdwon' : 'cmdlose';
-          await updateGames(id, steamID, cmdGameResult);
+          const cmdGameResult = teamID === endedWinner ? 'cmdwon' : 'cmdlose';
+          await updateGames(id, steamID, cmdGameResult, st.name);
         }
       };
 
       try {
         finalizePresent();
 
-        await Promise.all(
-          [...matchPlayerStats.values()].map(updatePlayerGames),
+        // Persist the completed round independently of NEW_GAME arriving while
+        // MongoDB writes are pending. Do not reset the next round on completion.
+        const endedStats = new Map(
+          [...matchPlayerStats].map(([sid, p]) => [
+            sid,
+            {
+              ...p,
+              victims: [...p.victims],
+              downedVictims: [...p.downedVictims],
+            },
+          ]),
         );
+
+        await Promise.all([...endedStats.values()].map(updatePlayerGames));
 
         const pushPromises: Promise<void>[] = [];
 
-        for (const [steamID, p] of matchPlayerStats) {
+        for (const [steamID, p] of endedStats) {
           const kd =
             p.death > 0 && Number.isFinite(p.kills / p.death)
               ? Number((p.kills / p.death).toFixed(2))
               : p.kills;
 
-          const result = winner
-            ? p.teamID === winner
+          const result = endedWinner
+            ? p.teamID === endedWinner
               ? 'won'
               : 'lose'
             : 'unknown';
@@ -290,7 +307,7 @@ export default definePlugin({
               matchID,
               layer,
               level,
-              startTime: matchStartTime,
+              startTime: endedStartTime,
               endTime: matchEndTime,
               result,
               kills: p.kills,
@@ -306,15 +323,15 @@ export default definePlugin({
 
         await Promise.all(pushPromises);
 
-        if (eloEnabled && winner && !isSeed) {
+        if (eloEnabled && endedWinner && !isSeed) {
           const participants: EloParticipant[] = [];
-          for (const [steamID, st] of matchPlayerStats) {
+          for (const [steamID, st] of endedStats) {
             if (!steamID || !st.teamID) continue;
             participants.push({
               steamID,
               teamID: st.teamID,
               squadID: st.squadID || undefined,
-              win: st.teamID === winner,
+              win: st.teamID === endedWinner,
               kills: st.kills,
               death: st.death,
               revives: st.revives,
@@ -331,21 +348,19 @@ export default definePlugin({
             });
           }
           if (participants.length >= eloMinPlayers) {
-            const wT = winner === '1' ? team1.tickets : team2.tickets;
-            const lT = winner === '1' ? team2.tickets : team1.tickets;
+            const wT = endedWinner === '1' ? team1.tickets : team2.tickets;
+            const lT = endedWinner === '1' ? team2.tickets : team1.tickets;
             await applyMatchElo(id, participants, {
               displayMode: eloDisplayMode,
-              matchSeconds: (matchEndTime - matchStartTime) / 1000,
+              matchSeconds: (matchEndTime - endedStartTime) / 1000,
               winnerTickets: wT ?? 0,
               loserTickets: lT ?? 0,
-              team1Fobs: fobByTeam['1'] ?? 0,
-              team2Fobs: fobByTeam['2'] ?? 0,
+              team1Fobs: endedFobs['1'] ?? 0,
+              team2Fobs: endedFobs['2'] ?? 0,
             }).catch((e) => logger.error(`ELO update failed: ${e}`));
           }
         }
 
-        winner = '';
-        resetMatchState();
         await creatingTimeStamp(id);
       } catch (error) {
         logger.error(`Произошла ошибка при обновлении данных игрока: ${error}`);
@@ -369,6 +384,7 @@ export default definePlugin({
       return {
         steamID: player.steamID,
         name: player.name,
+        eosID: player.eosID,
         possess: player.possess,
         role: player.role,
         leader,
@@ -394,7 +410,10 @@ export default definePlugin({
     const statsSweep = setInterval(() => {
       const { players, currentMap } = state;
       if (!players || players.length === 0) return;
-      const present = players.filter((p) => p.steamID);
+      const present = players.filter(
+        (p) =>
+          p.steamID && !p.possess?.toLowerCase().includes('developeradmincam'),
+      );
       const isSeed = (currentMap?.layer || '').toLowerCase().includes('seed');
       if (!isSeed) {
         for (const p of present) {
@@ -432,6 +451,7 @@ export default definePlugin({
       const trimmedVictim = victimName.trim();
 
       const attacker =
+        getPlayerBySteamID(state, attackerSteamID) ||
         getPlayerByEOSID(state, attackerEOSID) ||
         lastDamageAttacker.get(trimmedVictim) ||
         null;
@@ -455,24 +475,24 @@ export default definePlugin({
 
       try {
         if (killerSteamID && killerSteamID === victim.steamID) {
-          await updateUser(id, victim.steamID, 'death');
           const vs = getOrCreatePlayerStats(
             victim.steamID,
             victim.name,
             victim.teamID,
           );
           vs.death++;
+          await updateUser(id, victim.steamID, 'death', undefined, victim.name);
           return;
         }
 
         if (!killerSteamID && !attacker) {
-          await updateUser(id, victim.steamID, 'death');
           const vs = getOrCreatePlayerStats(
             victim.steamID,
             victim.name,
             victim.teamID,
           );
           vs.death++;
+          await updateUser(id, victim.steamID, 'death', undefined, victim.name);
           return;
         }
 
@@ -480,9 +500,6 @@ export default definePlugin({
           attacker?.teamID === victim.teamID &&
           attacker?.name !== victim.name
         ) {
-          if (killerSteamID)
-            await updateUser(id, killerSteamID, 'teamkills', weapon);
-          await updateUser(id, victim.steamID, 'death');
           if (killerSteamID && attacker) {
             const as = getOrCreatePlayerStats(
               killerSteamID,
@@ -497,11 +514,22 @@ export default definePlugin({
             victim.teamID,
           );
           vs.death++;
+          await Promise.all([
+            killerSteamID
+              ? updateUser(
+                  id,
+                  killerSteamID,
+                  'teamkills',
+                  weapon,
+                  attacker?.name,
+                )
+              : Promise.resolve(),
+            updateUser(id, victim.steamID, 'death', undefined, victim.name),
+          ]);
           return;
         }
 
         if (killerSteamID) {
-          await updateUser(id, killerSteamID, 'kills', weapon);
           if (attacker) {
             const as = getOrCreatePlayerStats(
               killerSteamID,
@@ -527,13 +555,18 @@ export default definePlugin({
             }
           }
         }
-        await updateUser(id, victim.steamID, 'death');
         const vs = getOrCreatePlayerStats(
           victim.steamID,
           victim.name,
           victim.teamID,
         );
         vs.death++;
+        await Promise.all([
+          killerSteamID
+            ? updateUser(id, killerSteamID, 'kills', weapon, attacker?.name)
+            : Promise.resolve(),
+          updateUser(id, victim.steamID, 'death', undefined, victim.name),
+        ]);
       } catch (error) {
         logger.error(`Ошибка при обновлении данных игрока: ${error}`);
       }
@@ -554,8 +587,6 @@ export default definePlugin({
           lastDamageAttacker.delete(victimName.trim());
         }
 
-        await updateUser(id, reviverSteamID, 'revives');
-
         const reviver = getPlayerBySteamID(state, reviverSteamID);
         if (reviver) {
           const rs = getOrCreatePlayerStats(
@@ -565,6 +596,13 @@ export default definePlugin({
           );
           rs.revives++;
         }
+        await updateUser(
+          id,
+          reviverSteamID,
+          'revives',
+          undefined,
+          reviver?.name,
+        );
       } catch (error) {
         logger.error(
           `Ошибка при обновлении данных пользователя на возрождение: ${error}`,

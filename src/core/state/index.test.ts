@@ -38,7 +38,7 @@ describe('state NEW_GAME forwarding', () => {
     vi.useFakeTimers();
     for (const refresh of mockedRefreshes) {
       refresh.mockReset();
-      refresh.mockResolvedValue(undefined as never);
+      refresh.mockResolvedValue(true as never);
     }
     serversState[SERVER_ID] = createFakeState({ id: SERVER_ID }).state;
   });
@@ -56,8 +56,8 @@ describe('state NEW_GAME forwarding', () => {
     let releasePlayers = () => {};
     vi.mocked(updatePlayers).mockImplementationOnce(
       () =>
-        new Promise<void>((resolve) => {
-          releasePlayers = resolve;
+        new Promise<boolean>((resolve) => {
+          releasePlayers = () => resolve(true);
         }),
     );
 

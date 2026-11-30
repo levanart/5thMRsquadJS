@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { EVENTS } from '../constants';
-import { adminSetFogOfWar } from '../core';
+import { adminSetFogOfWar } from '../core/commands';
 import { definePlugin } from '../core/plugin';
 
 const optionsSchema = z.object({

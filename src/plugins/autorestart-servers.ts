@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { EVENTS } from '../constants';
-import { adminKillServer } from '../core';
+import { adminKillServer } from '../core/commands';
 import { definePlugin } from '../core/plugin';
 import {
   createTimeStampForRestartServer,

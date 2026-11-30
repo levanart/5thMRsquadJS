@@ -6,7 +6,7 @@ import {
 } from 'squad-logs';
 import { z } from 'zod';
 import { EVENTS } from '../constants';
-import { adminBroadcast } from '../core';
+import { adminBroadcast } from '../core/commands';
 import { definePlugin } from '../core/plugin';
 import { TPlayer } from '../types';
 

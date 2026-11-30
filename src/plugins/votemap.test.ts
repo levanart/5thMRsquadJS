@@ -85,4 +85,15 @@ describe('voteMap (golden behaviour)', () => {
     expect(commands.some((c) => c.startsWith('AdminWarn'))).toBe(true);
     expect(commands.some((c) => c.startsWith('AdminSetNextLayer'))).toBe(false);
   });
+
+  it('checks game mode against the layer, not arbitrary vote text', () => {
+    const { state, listener, commands } = createFakeState({ maps });
+    runVoteMap(state, options({ mapMode: 'AAS' }));
+    listener.emit(EVENTS.CHAT_COMMAND_VOTEMAP, {
+      steamID: 'p1',
+      message: validVote,
+    });
+    expect(commands.some((c) => c.startsWith('AdminWarn'))).toBe(true);
+    expect(state.votingActive).toBeFalsy();
+  });
 });

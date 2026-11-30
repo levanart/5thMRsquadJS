@@ -31,11 +31,11 @@ export class PluginManager {
         continue;
       }
 
+      const disposables: Array<() => void> = [];
       try {
         const options = this.resolveOptions(reg);
         if (options === undefined) continue;
 
-        const disposables: Array<() => void> = [];
         const ctx: PluginContext = {
           state: this.state,
           options,
@@ -52,6 +52,13 @@ export class PluginManager {
         this.loaded.push({ name, instance, disposables });
         this.logger.log(`Initialized plugin: ${name}`);
       } catch (e) {
+        for (const dispose of disposables.reverse()) {
+          try {
+            dispose();
+          } catch (error) {
+            this.logger.error(`Dispose error in "${name}": ${String(error)}`);
+          }
+        }
         this.logger.error(
           `Plugin "${name}" failed to initialize: ${String(e)}`,
         );

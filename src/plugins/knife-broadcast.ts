@@ -1,7 +1,8 @@
 import { TPlayerWounded } from 'squad-logs';
 import { z } from 'zod';
 import { EVENTS } from '../constants';
-import { adminBroadcast } from '../core';
+import { adminBroadcast } from '../core/commands';
+import { squadAssets } from '../core/maps/assets';
 import { definePlugin } from '../core/plugin';
 import { getPlayerBySteamID } from './helpers';
 
@@ -15,6 +16,7 @@ const DEFAULT_KNIFE_WEAPONS = [
   'SA80Bayonet',
   'QNL-95',
   'OKC-3S',
+  ...squadAssets.melee.map((name) => name.replace(/^BP_|_C$/gi, '')),
 ];
 
 const DEFAULT_MESSAGE_TEMPLATES = [

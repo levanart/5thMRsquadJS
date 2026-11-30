@@ -28,26 +28,48 @@ export const initState = async (id: number, getAdmins: TGetAdmins) => {
 
   let updateTimeout: NodeJS.Timeout;
   let canRunUpdateInterval = true;
-  setInterval(async () => {
-    if (!canRunUpdateInterval) return;
-    await updatePlayers(id);
-    await updateSquads(id);
+  let disposed = false;
+  let refreshInProgress: Promise<void> | undefined;
+  const refreshPlayersAndSquads = () => {
+    if (!refreshInProgress) {
+      refreshInProgress = (async () => {
+        await updatePlayers(id);
+        await updateSquads(id);
+      })().finally(() => {
+        refreshInProgress = undefined;
+      });
+    }
+    return refreshInProgress;
+  };
+  const updateInterval = setInterval(async () => {
+    if (!canRunUpdateInterval || disposed) return;
+    try {
+      await refreshPlayersAndSquads();
+    } catch (error) {
+      state.logger.error(`Ошибка обновления состояния: ${String(error)}`);
+    }
   }, UPDATE_TIMEOUT);
 
   const updatesOnEvents = async () => {
     canRunUpdateInterval = false;
     clearTimeout(updateTimeout);
-    await updatePlayers(id);
-    await updateSquads(id);
-    updateTimeout = setTimeout(
-      () => (canRunUpdateInterval = true),
-      UPDATE_TIMEOUT,
-    );
+    try {
+      await refreshPlayersAndSquads();
+    } finally {
+      clearTimeout(updateTimeout);
+      if (!disposed)
+        updateTimeout = setTimeout(
+          () => (canRunUpdateInterval = true),
+          UPDATE_TIMEOUT,
+        );
+    }
   };
 
+  const eventHandlers: Array<[string, (data: unknown) => Promise<void>]> = [];
   for (const key in EVENTS) {
     const event = EVENTS[key as keyof typeof EVENTS];
-    coreListener.on(event, async (data) => {
+    const handler = async (data: unknown) => {
+      if (disposed) return;
       try {
         if (
           event === EVENTS.PLAYER_CONNECTED ||
@@ -113,6 +135,15 @@ export const initState = async (id: number, getAdmins: TGetAdmins) => {
       } catch (err) {
         state.logger.error(`Ошибка обработки события ${event}: ${String(err)}`);
       }
-    });
+    };
+    coreListener.on(event, handler);
+    eventHandlers.push([event, handler]);
   }
+  return () => {
+    disposed = true;
+    clearInterval(updateInterval);
+    clearTimeout(updateTimeout);
+    for (const [event, handler] of eventHandlers)
+      coreListener.off(event, handler);
+  };
 };

@@ -17,11 +17,11 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 18.18.2
           cache: yarn
 
       - name: Install dependencies
-        run: yarn install
+        run: yarn install --frozen-lockfile
         env:
           HUSKY: 0
 
@@ -37,6 +37,20 @@ jobs:
   test:
     name: Unit & integration tests
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        node: ['18.18.2', '20']
+    services:
+      mongo:
+        image: mongo:7.0
+        ports:
+          - 27017:27017
+        options: >-
+          --health-cmd "mongosh --quiet --eval 'db.runCommand({ping:1}).ok'"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -44,13 +58,24 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: ${{ matrix.node }}
           cache: yarn
 
       - name: Install dependencies
-        run: yarn install
+        run: yarn install --frozen-lockfile
         env:
           HUSKY: 0
 
-      - name: Run tests (Vitest)
+      - name: Install native canvas dependencies
+        run: sudo apt-get update && sudo apt-get install -y libcairo2-dev libpango1.0-dev libjpeg-dev libgif-dev librsvg2-dev
+
+      - name: Install Discord bot dependencies
+        run: npm --prefix discord-bot ci
+
+      - name: Run tests (Vitest, including native Discord card rendering)
         run: yarn test
+        env:
+          TEST_MONGO_URI: mongodb://127.0.0.1:27017
+
+      - name: Build production bundle and game data
+        run: yarn build

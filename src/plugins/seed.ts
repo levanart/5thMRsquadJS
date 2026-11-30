@@ -1,6 +1,10 @@
 import { z } from 'zod';
 import { EVENTS } from '../constants';
-import { adminBroadcast, adminChangeLayer, adminSetNextLayer } from '../core';
+import {
+  adminBroadcast,
+  adminChangeLayer,
+  adminSetNextLayer,
+} from '../core/commands';
 import { definePlugin } from '../core/plugin';
 
 const optionsSchema = z.object({

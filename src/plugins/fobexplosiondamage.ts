@@ -1,7 +1,7 @@
 import { TDeployableDamaged, TFobPlaced } from 'squad-logs';
 import { z } from 'zod';
 import { EVENTS } from '../constants';
-import { adminBan, adminKick, adminWarn } from '../core';
+import { adminBan, adminKick, adminWarn } from '../core/commands';
 import { definePlugin } from '../core/plugin';
 import { getPlayer } from './helpers';
 

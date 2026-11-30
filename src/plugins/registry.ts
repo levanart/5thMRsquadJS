@@ -18,15 +18,15 @@ import randomizerMaps from './randomizer-maps';
 import rnsStats from './rns-stats';
 import { rnsLogs } from './rnsLogs';
 import { rnsTelemetry } from './rnsTelemetry';
+import roundTopsBroadcast from './round-tops-broadcast';
 import seed from './seed';
+import seedKillfeed from './seed-killfeed';
 import skipmap from './skipmap';
 import smartBalance from './smart-balance';
 import squadLeaderRole from './squad-leader-role';
 import voteMap from './votemap';
 import voteMapMods from './votemapmods';
 import warnPlayers from './warn-players';
-import seedKillfeed from './seed-killfeed';
-import roundTopsBroadcast from './round-tops-broadcast';
 
 export interface LegacyManifestEntry {
   name: string;

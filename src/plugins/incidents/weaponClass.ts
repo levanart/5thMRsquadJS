@@ -1,7 +1,10 @@
+import { assetKey, squadAssets } from '../../core/maps/assets';
+
 export type WeaponClass = 'infantry' | 'vehicle' | 'explosive' | 'knife';
 
 // Нож/штык — отдельный класс (мгновенный гриф по своим, ножевые серии).
-const KNIFE_RE = /Bayonet|_Knife|Knife_|Bayo|Combat_?Knife/i;
+const KNIFE_RE = /Bayonet|_Knife|Knife_|Bayo|Combat_?Knife|SOCP|QNL-95|OKC-3S/i;
+const meleeAssets = new Set(squadAssets.melee.map(assetKey));
 
 // Взрыв / арта / мина / граната / РПГ — площадной урон. ТК таким оружием
 // считаем игровым моментом (не гриф). Для rapid_kills тоже не учитываем.
@@ -17,7 +20,7 @@ const VEHICLE_RE =
 export function weaponClass(weapon: string | null | undefined): WeaponClass {
   const w = weapon ?? '';
   if (!w) return 'infantry';
-  if (KNIFE_RE.test(w)) return 'knife';
+  if (KNIFE_RE.test(w) || meleeAssets.has(assetKey(w))) return 'knife';
   if (EXPLOSIVE_RE.test(w)) return 'explosive';
   if (VEHICLE_RE.test(w)) return 'vehicle';
   return 'infantry';

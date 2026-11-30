@@ -1,7 +1,7 @@
 import { TChatMessage } from 'squad-rcon';
 import { z } from 'zod';
 import { EVENTS } from '../constants';
-import { adminBroadcast, adminSetNextLayer, adminWarn } from '../core';
+import { adminBroadcast, adminSetNextLayer, adminWarn } from '../core/commands';
 import { definePlugin } from '../core/plugin';
 import { serverHistoryLayers } from '../rnsdb';
 import { TMaps, TTeamFactions } from '../types';
@@ -91,15 +91,19 @@ const validateSelectedMapAndTeams = (
 };
 
 const parseVoteMessage = (message: string, allowedModes: string[]) => {
-  const hasValidMode = allowedModes.some((mode) => message.includes(mode));
-  if (!hasValidMode) {
-    return { isValid: false };
-  }
-
-  const parts = message.split(/\s+/);
-  if (parts.length < 3) return { isValid: false };
+  const parts = message.trim().split(/\s+/);
+  if (parts.length !== 3) return { isValid: false };
 
   const [layerName, team1Part, team2Part] = parts;
+  const hasValidMode = allowedModes.some((mode) =>
+    layerName.split('_').includes(mode),
+  );
+  if (
+    !hasValidMode ||
+    team1Part.split('+').length !== 2 ||
+    team2Part.split('+').length !== 2
+  )
+    return { isValid: false };
   const [team1Faction, team1SubFaction] = team1Part.split('+');
   const [team2Faction, team2SubFaction] = team2Part.split('+');
 
@@ -137,9 +141,11 @@ export default definePlugin({
       mapMode,
       minPlayers,
     } = options;
-    const allowedModes: string[] = Array.isArray(mapMode)
-      ? mapMode
-      : [String(mapMode)];
+    const allowedModes: string[] = (
+      Array.isArray(mapMode) ? mapMode : String(mapMode).split(',')
+    )
+      .map((mode) => mode.trim())
+      .filter(Boolean);
     let voteReadyToStart = true;
     let voteStarting = false;
     let secondsToEnd = voteDuration / 1000;
@@ -307,7 +313,7 @@ export default definePlugin({
 
       voteStarting = true;
       state.votingActive = true;
-      currentVoteMessage = message;
+      currentVoteMessage = `${layerName} ${team1Faction}+${team1SubFaction} ${team2Faction}+${team2SubFaction}`;
       historyPlayers.push(steamID);
 
       timer = setInterval(() => {

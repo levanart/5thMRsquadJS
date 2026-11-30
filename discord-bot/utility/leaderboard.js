@@ -1,20 +1,12 @@
-import { createCanvas, loadImage } from 'canvas';
+import { createCanvas } from 'canvas';
 import { AttachmentBuilder } from 'discord.js';
+import { setTimeout as delay } from 'node:timers/promises';
 import { imagePath } from './paths.js';
+import { cachedImage, drawFitText } from './render.js';
 import sortUsers from './sortUsers.js';
 
 const CANVAS_WIDTH = 2560;
 const CANVAS_HEIGHT = 1440;
-
-const STATS = [
-  'kills',
-  'death',
-  'revives',
-  'teamkills',
-  'kd',
-  'matches',
-  'squad.seed',
-];
 
 const STAT_LABELS = {
   kills: 'Убийств',
@@ -64,40 +56,8 @@ const formatStatValue = (sort, val) => {
 
 const safeText = (v) => (v === null || v === undefined ? '-' : String(v));
 
-const getNickname = (player) => {
-  if (!player) return '';
-  const tokens = player.trim().split(/\s+/);
-  let numsFound = 0;
-  let startIdxOfTail = tokens.length;
-  for (let i = tokens.length - 1; i >= 0 && numsFound < 7; i--) {
-    if (!isNaN(tokens[i])) {
-      numsFound++;
-      startIdxOfTail = i;
-    }
-  }
-  return tokens.slice(0, startIdxOfTail).join(' ');
-};
-
-const getLast7Numbers = (player) => {
-  const splitData = player?.trim().split(/\s+/) ?? [];
-  const statsNumbers = [];
-  for (let i = splitData.length - 1; i >= 0 && statsNumbers.length < 7; i--) {
-    if (!isNaN(splitData[i])) {
-      statsNumbers.unshift(splitData[i]);
-    }
-  }
-  return statsNumbers.length === 7 ? statsNumbers : null;
-};
-
-const getStats = (player, sort) => {
-  if (!player) return '';
-  const nums = getLast7Numbers(player);
-  if (!nums) return null;
-
-  const idx = STATS.indexOf(sort);
-  if (idx === -1) return null;
-  return nums[idx];
-};
+const getNickname = (player) => player?.name ?? '';
+const getStats = (player, sort) => player?.[sort] ?? null;
 
 const getColumnName = (sort) => {
   if (!sort) return null;
@@ -108,15 +68,7 @@ const getColumnName = (sort) => {
 
 // ——— drawing ———
 
-const drawText = async (ctx, text, maxWidth, initialFontSize, x, y) => {
-  let fontSize = initialFontSize;
-  ctx.font = `${fontSize}px Akony`;
-  while (ctx.measureText(text).width > maxWidth && fontSize > 0) {
-    fontSize -= 0.1;
-    ctx.font = `${fontSize}px Akony`;
-  }
-  ctx.fillText(text, x, y);
-};
+const drawText = drawFitText;
 
 const drawPlayerStats = async (
   ctx,
@@ -154,56 +106,55 @@ const leaderboard = async ({
   seconds,
   status,
 }) => {
-  setTimeout(async () => {
-    const [players, message, img] = await Promise.all([
-      sortUsers(db, sort, status),
-      channel.messages.fetch(messageId),
-      loadImage(imagePath('leaderboard.jpg')),
-    ]);
+  await delay(seconds);
+  const [players, message, img] = await Promise.all([
+    sortUsers(db, sort, status),
+    channel.messages.fetch(messageId),
+    cachedImage(imagePath('leaderboard.jpg')),
+  ]);
 
-    const canvas = createCanvas(CANVAS_WIDTH, CANVAS_HEIGHT);
-    const ctx = canvas.getContext('2d');
+  const canvas = createCanvas(CANVAS_WIDTH, CANVAS_HEIGHT);
+  const ctx = canvas.getContext('2d');
 
-    ctx.drawImage(img, 0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
+  ctx.drawImage(img, 0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
 
-    const firstPlayer = players[0];
-    const firstNickname = getNickname(firstPlayer);
+  const firstPlayer = players[0];
+  const firstNickname = firstPlayer ? getNickname(firstPlayer) : 'Нет данных';
 
-    ctx.font = '162px Akony';
-    ctx.strokeStyle = '#E17F38';
-    ctx.lineWidth = 3;
-    ctx.strokeText(firstNickname, -40, 191);
+  ctx.font = '162px Akony';
+  ctx.strokeStyle = '#E17F38';
+  ctx.lineWidth = 3;
+  ctx.strokeText(firstNickname, -40, 191);
 
-    ctx.fillStyle = '#efefef';
-    await drawText(ctx, firstNickname, 2400, 111, 72, 227);
+  ctx.fillStyle = '#efefef';
+  await drawText(ctx, firstNickname, 2400, 111, 72, 227);
 
-    await drawText(ctx, firstNickname, 747, 41, 101, 519);
-    ctx.fillText(authorName, 106, 1300);
+  await drawText(ctx, firstNickname, 747, 41, 101, 519);
+  ctx.fillText(authorName, 106, 1300);
 
-    ctx.font = '36px Inter-bold';
-    ctx.fillStyle = '#E2E2E2';
+  ctx.font = '36px Inter-bold';
+  ctx.fillStyle = '#E2E2E2';
 
-    const firstStat = formatStatValue(sort, getStats(firstPlayer, sort));
-    const firstMatches = getStats(firstPlayer, 'matches');
+  const firstStat = formatStatValue(sort, getStats(firstPlayer, sort));
+  const firstMatches = getStats(firstPlayer, 'matches');
 
-    ctx.fillText(
-      `${safeText(firstStat)} ${getColumnName(sort) ?? ''}     ${safeText(
-        firstMatches,
-      )} Матчей`,
-      101,
-      576,
-    );
+  ctx.fillText(
+    `${safeText(firstStat)} ${getColumnName(sort) ?? ''}     ${safeText(
+      firstMatches,
+    )} Матчей`,
+    101,
+    576,
+  );
 
-    for (let i = 1; i < players.length && i <= COORDINATES.length; i++) {
-      await drawPlayerStats(ctx, players[i], sort, COORDINATES[i - 1]);
-    }
+  for (let i = 1; i < players.length && i <= COORDINATES.length; i++) {
+    await drawPlayerStats(ctx, players[i], sort, COORDINATES[i - 1]);
+  }
 
-    const buffer = canvas.toBuffer('image/png');
-    const imageToSend = new AttachmentBuilder(buffer, {
-      name: 'leaderboard.png',
-    });
-    message.edit({ files: [imageToSend] });
-  }, seconds);
+  const buffer = canvas.toBuffer('image/png');
+  const imageToSend = new AttachmentBuilder(buffer, {
+    name: 'leaderboard.png',
+  });
+  await message.edit({ files: [imageToSend], attachments: [] });
 };
 
 export default leaderboard;

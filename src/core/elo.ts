@@ -1,3 +1,5 @@
+import { assetKey, squadAssets } from './maps/assets';
+
 export interface Glicko {
   mu: number;
   rd: number;
@@ -202,6 +204,11 @@ export type VehicleClass =
 
 export function classifyVehicle(asset: string): VehicleClass {
   const a = (asset || '').toLowerCase();
+  const key = assetKey(a);
+  const known = Object.prototype.hasOwnProperty.call(squadAssets.vehicles, key)
+    ? squadAssets.vehicles[key]
+    : undefined;
+  if (known) return known;
   if (/mi8|mi17|uh1|uh60|ch146|ch178|sa330|mrh90|z8|z9|loach|raven/.test(a))
     return 'heli';
   if (

@@ -2,7 +2,7 @@ import axios from 'axios';
 import { spawn } from 'child_process';
 import { z } from 'zod';
 import { EVENTS } from '../constants';
-import { adminBroadcast } from '../core';
+import { adminBroadcast } from '../core/commands';
 import { definePlugin } from '../core/plugin';
 import { getModLastUpdateDate, writeLastModUpdateDate } from '../rnsdb';
 import { getPlayers } from './helpers';
