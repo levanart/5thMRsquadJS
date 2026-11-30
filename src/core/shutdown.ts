@@ -22,7 +22,10 @@ export const gracefulShutdown = async (signal: string): Promise<void> => {
   );
 
   await closeServers(collectServers(), {
-    destroyManager: (id) => getPluginManager(id)?.destroyAll(),
+    destroyManager: async (id) => {
+      serversState[id].disposeState?.();
+      await getPluginManager(id)?.destroyAll();
+    },
     onError: (scope, error) =>
       console.log(
         chalk.yellow('[SquadJS]'),

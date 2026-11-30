@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { adminBroadcast } from '../core';
+import { adminBroadcast } from '../core/commands';
 import { definePlugin } from '../core/plugin';
 import { getPlayers } from './helpers';
 

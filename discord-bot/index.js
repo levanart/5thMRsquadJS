@@ -4,6 +4,7 @@ import { HttpsProxyAgent } from 'https-proxy-agent';
 import { ProxyAgent, setGlobalDispatcher } from 'undici';
 import getCommands from './commands/getCommands.js';
 import options from './config.js';
+import { closeDatabases } from './utility/database.js';
 import './utility/fonts.js';
 import getSteamIdFormSubmit from './utility/getSteamIdFormSubmit.js';
 import getSteamIdModal from './utility/getSteamIdModal.js';
@@ -11,25 +12,30 @@ import top20StatsMain from './utility/top20StatsMain.js';
 import top20StatsTemp from './utility/top20StatsTemp.js';
 
 config();
-const proxyUrl = 'http://127.0.0.1:1080';
+const proxyUrl = process.env.DISCORD_PROXY_URL ?? 'http://127.0.0.1:1080';
 
 // REST-клиент Discord (undici) будет ходить через этот SOCKS
-const restProxy = new ProxyAgent(proxyUrl);
-setGlobalDispatcher(restProxy);
+const restProxy = proxyUrl ? new ProxyAgent(proxyUrl) : undefined;
+if (restProxy) setGlobalDispatcher(restProxy);
 
 // Для WebSocket (gateway.discord.gg) делаем отдельный агент
-const wsProxyAgent = new HttpsProxyAgent(proxyUrl);
+const wsProxyAgent = proxyUrl ? new HttpsProxyAgent(proxyUrl) : undefined;
 
 const steamApi = process.env.STEAM_API;
 let updateInterval;
 let isUpdating = false;
 
 const client = new Client({
-  intents: [GatewayIntentBits.GuildMessages, GatewayIntentBits.MessageContent],
+  intents: [
+    GatewayIntentBits.Guilds,
+    GatewayIntentBits.GuildMessages,
+    GatewayIntentBits.MessageContent,
+  ],
   ws: {
     agent: wsProxyAgent,
   },
 });
+if (restProxy) client.rest.setAgent(restProxy);
 
 client.commands = new Collection();
 
@@ -45,7 +51,7 @@ async function initialize() {
       }
     }
 
-    client.on('ready', async () => {
+    client.once(Events.ClientReady, async () => {
       console.log(`Logged in as ${client.user.tag}!`);
 
       async function updateLeaderboards() {
@@ -87,10 +93,10 @@ async function initialize() {
         }
       }
 
-      updateLeaderboards();
+      void updateLeaderboards();
 
       if (updateInterval) clearInterval(updateInterval);
-      updateInterval = setInterval(updateLeaderboards, 300000);
+      updateInterval = setInterval(() => void updateLeaderboards(), 300000);
     });
 
     client.on(Events.InteractionCreate, async (interaction) => {
@@ -134,10 +140,19 @@ async function initialize() {
             );
           } catch (e) {
             console.error('Steam ID submit error:', e);
-            await interaction.reply({
-              content: 'An error occurred while processing your Steam ID.',
-              ephemeral: true,
-            });
+            const message = {
+              content: 'Произошла ошибка при обработке Steam ID.',
+            };
+            if (interaction.deferred)
+              await interaction.editReply(message).catch(console.error);
+            else if (interaction.replied)
+              await interaction
+                .followUp({ ...message, ephemeral: true })
+                .catch(console.error);
+            else
+              await interaction
+                .reply({ ...message, ephemeral: true })
+                .catch(console.error);
           }
         }
       }
@@ -159,3 +174,24 @@ async function initialize() {
 }
 
 initialize();
+
+let stopping = false;
+async function shutdown() {
+  if (stopping) return;
+  stopping = true;
+  clearInterval(updateInterval);
+  client.destroy();
+  await closeDatabases();
+  await restProxy?.destroy();
+  wsProxyAgent?.destroy();
+}
+for (const signal of ['SIGINT', 'SIGTERM'])
+  process.once(signal, () => {
+    void shutdown().then(
+      () => process.exit(0),
+      (error) => {
+        console.error('Shutdown error:', error);
+        process.exit(1);
+      },
+    );
+  });

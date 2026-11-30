@@ -2,6 +2,7 @@ import {
   AnyBulkWriteOperation,
   Collection,
   Db,
+  Document,
   Filter,
   MongoClient,
   UpdateFilter,
@@ -27,6 +28,7 @@ import {
   SupportWeights,
   updateGlicko,
 } from './core/elo';
+import { counterUpdate, gameUpdate } from './core/stats-update';
 import { createLogger } from './logger';
 
 export interface MatchHistoryEntry {
@@ -46,10 +48,18 @@ export interface MatchHistoryEntry {
 }
 
 export type IncidentType =
-  'rapid_kills' | 'mass_tk' | 'fob_grief' | 'headshot' | 'knife_spree';
+  | 'rapid_kills'
+  | 'mass_tk'
+  | 'fob_grief'
+  | 'headshot'
+  | 'knife_spree';
 export type IncidentSeverity = 'high' | 'medium' | 'low';
 export type IncidentStatus =
-  'new' | 'reviewing' | 'banned' | 'false' | 'reviewed';
+  | 'new'
+  | 'reviewing'
+  | 'banned'
+  | 'false'
+  | 'reviewed';
 
 export interface IncidentKill {
   ts: number;
@@ -283,6 +293,7 @@ export async function connectToDatabase(
       `Сервер ${serverId}: подключено к MongoDB (${database || dbNameDefault}).`,
     );
   } catch (err) {
+    await client.close().catch(() => {});
     dbLog.error(
       `Сервер ${serverId}: ошибка подключения к MongoDB: ${String(err)}`,
     );
@@ -512,7 +523,10 @@ async function createUserOnHandle(
 }
 
 export type BonusMinuteAwardStatus =
-  'awarded' | 'duplicate' | 'missing-user' | 'unavailable';
+  | 'awarded'
+  | 'duplicate'
+  | 'missing-user'
+  | 'unavailable';
 
 export interface BonusMinuteAward {
   steamID: string;
@@ -586,6 +600,9 @@ const ROLE_KEYS = [
   '_unarmed',
   '_ar',
   '_rifleman',
+  '_recruit',
+  '_scout',
+  '_vdvrecruit',
   '_marksman',
   '_lat',
   '_grenadier',
@@ -662,6 +679,7 @@ export async function updatePossess(
 export type MinutePlayer = {
   steamID: string;
   name: string;
+  eosID?: string;
   possess?: string;
   role?: string;
   leader?: boolean;
@@ -697,6 +715,38 @@ function tempInsertDefaults(name: string): Record<string, unknown> {
   };
 }
 
+export function minuteInsertDefaults(
+  player: MinutePlayer,
+  inc: Record<string, number>,
+) {
+  const defaults = tempInsertDefaults(player.name);
+  const set: Record<string, string> = {};
+  if (player.name?.trim()) {
+    set.name = player.name.trim();
+    delete defaults.name;
+  }
+  if (player.eosID?.trim()) {
+    set.eosID = player.eosID.trim();
+    delete defaults.eosID;
+  }
+  for (const field of [
+    'squad.timeplayed',
+    'squad.leader',
+    'squad.cmd',
+    'squad.seed',
+  ]) {
+    if (!(field in inc)) defaults[field] = 0;
+  }
+  for (const field of Object.keys(inc)) {
+    delete defaults[field.split('.')[0]];
+  }
+  return {
+    $inc: inc,
+    $setOnInsert: defaults,
+    ...(Object.keys(set).length ? { $set: set } : {}),
+  };
+}
+
 export async function bulkUpdatePlayerMinute(
   serverId: number,
   players: MinutePlayer[],
@@ -708,17 +758,19 @@ export async function bulkUpdatePlayerMinute(
 
   const mainOps: AnyBulkWriteOperation<Main>[] = [];
   const tempOps: AnyBulkWriteOperation<Main>[] = [];
+  const seen = new Set<string>();
 
   for (const p of players) {
-    if (!p.steamID) continue;
+    if (!p.steamID || seen.has(p.steamID)) continue;
+    seen.add(p.steamID);
 
     const mainInc: Record<string, number> = {};
     if (p.possess && !p.possess.toLowerCase().includes('soldier')) {
-      const k = `possess.${p.possess}`;
+      const k = `possess.${p.possess.replace(/[.$]/g, '_')}`;
       mainInc[k] = (mainInc[k] ?? 0) + 1;
     }
     if (p.role) {
-      const k = `roles.${normalizeRole(p.role)}`;
+      const k = `roles.${normalizeRole(p.role).replace(/[.$]/g, '_')}`;
       mainInc[k] = (mainInc[k] ?? 0) + 1;
     }
 
@@ -735,7 +787,11 @@ export async function bulkUpdatePlayerMinute(
     mainInc['exp'] = (mainInc['exp'] ?? 0) + exp;
 
     mainOps.push({
-      updateOne: { filter: { _id: p.steamID }, update: { $inc: mainInc } },
+      updateOne: {
+        filter: { _id: p.steamID },
+        update: minuteInsertDefaults(p, mainInc),
+        upsert: true,
+      },
     });
 
     const tempInc: Record<string, number> = { 'squad.timeplayed': 1, exp };
@@ -745,7 +801,7 @@ export async function bulkUpdatePlayerMinute(
     tempOps.push({
       updateOne: {
         filter: { _id: p.steamID },
-        update: { $inc: tempInc, $setOnInsert: tempInsertDefaults(p.name) },
+        update: minuteInsertDefaults(p, tempInc),
         upsert: true,
       },
     });
@@ -1000,35 +1056,25 @@ export async function getUserDataWithSteamID(
   return await h.main.findOne({ _id: steamID });
 }
 
-async function incAndRecalcKd(
+async function updateBothStats(
   h: DbHandle,
-  coll: Collection<Main>,
   steamID: string,
-  inc: Record<string, number>,
-  ensure: boolean,
+  update: Document[],
+  playerName?: string,
 ): Promise<void> {
-  const opts = {
-    returnDocument: 'after' as const,
-    projection: { kills: 1, death: 1 },
-  };
-  let doc = await coll.findOneAndUpdate({ _id: steamID }, { $inc: inc }, opts);
-  if (!doc && ensure) {
-    const mainUser = await h.main.findOne(
-      { _id: steamID },
-      { projection: { name: 1 } },
-    );
-    await createUserOnHandle(h, steamID, mainUser?.name ?? '');
-    doc = await coll.findOneAndUpdate({ _id: steamID }, { $inc: inc }, opts);
+  const filter = { _id: steamID };
+  const [main, temp] = await Promise.all([
+    h.main.updateOne(filter, update),
+    h.temp.updateOne(filter, update),
+  ]);
+  if (!main.matchedCount || !temp.matchedCount) {
+    const mainUser = await h.main.findOne(filter, { projection: { name: 1 } });
+    await createUserOnHandle(h, steamID, playerName || mainUser?.name || '');
+    await Promise.all([
+      main.matchedCount ? Promise.resolve() : h.main.updateOne(filter, update),
+      temp.matchedCount ? Promise.resolve() : h.temp.updateOne(filter, update),
+    ]);
   }
-  if (!doc) return;
-
-  const kills = Number(doc.kills ?? 0);
-  const death = Number(doc.death ?? 0);
-  const kd =
-    death > 0 && Number.isFinite(kills / death)
-      ? Number((kills / death).toFixed(2))
-      : kills;
-  await coll.updateOne({ _id: steamID }, { $set: { kd } });
 }
 
 export async function updateUser(
@@ -1036,6 +1082,7 @@ export async function updateUser(
   steamID: string,
   field: string,
   weapon?: string,
+  playerName?: string,
 ) {
   const h = handle(serverId);
   if (!steamID || !field || !h) return;
@@ -1044,110 +1091,27 @@ export async function updateUser(
   const dExp = expDeltaForCounter(field);
   if (dExp !== 0) inc.exp = dExp;
   if (field === 'kills' && weapon && weapon !== 'null') {
-    inc[`weapons.${weapon}`] = 1;
+    inc[`weapons.${weapon.replace(/[.$]/g, '_')}`] = 1;
   }
 
-  await Promise.all([
-    incAndRecalcKd(h, h.main, steamID, inc, false),
-    incAndRecalcKd(h, h.temp, steamID, inc, true),
-  ]);
+  await updateBothStats(h, steamID, counterUpdate(inc), playerName);
 }
 
 export async function updateGames(
   serverId: number,
   steamID: string,
   field: string,
+  playerName?: string,
 ) {
   const h = handle(serverId);
-  if (!h) return;
-  const collectionMain = h.main;
-  const collectionTemp = h.temp;
-
-  const user = { _id: steamID };
+  if (!h || !steamID) return;
   const matchesFilter = `matches.${field}`;
   const incDoc: Record<string, number> = { [matchesFilter]: 1 };
   const dExp = expDeltaForGame(field);
 
   if (dExp !== 0) incDoc.exp = dExp;
 
-  await collectionMain.updateOne(user, { $inc: incDoc });
-  await collectionTemp.updateOne(user, { $inc: incDoc });
-
-  if (
-    field === 'won' ||
-    field === 'lose' ||
-    field === 'cmdwon' ||
-    field === 'cmdlose'
-  ) {
-    await updateWinrate(h, user, field);
-  }
-}
-
-function getWonLose(u: Main, isCmd: boolean): { won: number; lose: number } {
-  return isCmd
-    ? { won: u.matches.cmdwon, lose: u.matches.cmdlose }
-    : { won: u.matches.won, lose: u.matches.lose };
-}
-
-async function updateWinrate(
-  h: DbHandle,
-  user: { _id: string },
-  field: string,
-) {
-  const collectionMain = h.main;
-  const collectionTemp = h.temp;
-  const isCmd = field.includes('cmd');
-
-  const [resultMain, resultTemp] = await Promise.all([
-    collectionMain.findOne(user),
-    collectionTemp.findOne(user),
-  ]);
-
-  if (resultMain) {
-    const { won, lose } = getWonLose(resultMain, isCmd);
-    const matches = won + lose;
-    const winrate =
-      matches > 0 ? Number(((won / matches) * 100).toFixed(3)) : 0;
-
-    if (isCmd) {
-      await collectionMain.updateOne(user, {
-        $set: {
-          'matches.cmdmatches': matches,
-          'matches.cmdwinrate': winrate,
-        },
-      });
-    } else {
-      await collectionMain.updateOne(user, {
-        $set: {
-          'matches.matches': matches,
-          'matches.winrate': winrate,
-        },
-      });
-    }
-  }
-
-  if (resultTemp) {
-    const { won, lose } = getWonLose(resultTemp, isCmd);
-    const matches = won + lose;
-    const winrate =
-      matches > 0 ? Number(((won / matches) * 100).toFixed(3)) : 0;
-
-    if (isCmd) {
-      await collectionTemp.updateOne(user, {
-        $set: {
-          'matches.cmdmatches': matches,
-          'matches.cmdwinrate': winrate,
-        },
-      });
-    } else {
-      await collectionTemp.updateOne(user, {
-        $set: {
-          'matches.matches': matches,
-          'matches.winrate': winrate,
-        },
-      });
-    }
-  }
+  await updateBothStats(h, steamID, gameUpdate(incDoc, field), playerName);
 }
 
 function buildHistoryPush(items: string[], cap?: number) {

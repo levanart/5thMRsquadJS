@@ -15,7 +15,7 @@ systemd не используются.
 - npm `9.8.1`.
 - PM2.
 - Доступ к той же MongoDB, которую использует `rnsStats`.
-- Локальный HTTP-прокси `127.0.0.1:1080` для текущей версии кода.
+- HTTP-прокси `127.0.0.1:1080` по умолчанию; можно задать `DISCORD_PROXY_URL` (пустое значение — прямое подключение).
 - Доступ к Discord API, Discord Gateway и Steam Web API.
 
 Полная установка Node.js `18.18.2`, PM2 и системных пакетов описана в
@@ -106,6 +106,8 @@ chmod 600 .env
 | -------------- | ----------------------------------------------------- |
 | `CLIENT_TOKEN` | Токен Discord-бота из портала разработчика Discord.   |
 | `DBLINK`       | Строка подключения к MongoDB основного сервиса.       |
+| `DB_NAME`      | Имя базы данных (по умолчанию `SquadJS`).             |
+| `DISCORD_PROXY_URL` | HTTP-прокси Discord; пустое значение отключает прокси. |
 | `GUILD_ID`     | Идентификатор Discord-сервера для регистрации команд. |
 | `STEAM_API`    | Ключ Steam Web API для обработки ссылок и Steam ID.   |
 
@@ -114,11 +116,13 @@ chmod 600 .env
 ```dotenv
 CLIENT_TOKEN=вставьте_токен_discord
 DBLINK=mongodb://user:password@127.0.0.1:27017/
+DB_NAME=SquadJS
+DISCORD_PROXY_URL=http://127.0.0.1:1080
 GUILD_ID=вставьте_id_discord_сервера
 STEAM_API=вставьте_ключ_steam_api
 ```
 
-Бот открывает базу с именем `SquadJS` непосредственно в коде. Значение `DBLINK`
+Бот открывает базу с именем `DB_NAME` (по умолчанию `SquadJS`). Значение `DBLINK`
 должно вести к MongoDB, в которой основной `rnsStats` создаёт коллекции
 `mainstats` и `tempstats`.
 

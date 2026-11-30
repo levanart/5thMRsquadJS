@@ -9,6 +9,7 @@ import { initState } from './state';
 export const initSquadJS = async ({
   id,
   mapsName,
+  maps: suppliedMaps,
   plugins,
   rcon,
   logs,
@@ -20,7 +21,7 @@ export const initSquadJS = async ({
     logsEmitter,
   });
   const logger = initLogger(id, true);
-  const maps = await initMaps(mapsName, logger);
+  const maps = suppliedMaps ?? (await initMaps(mapsName, logger));
 
   serversState[id] = {
     id,
@@ -34,6 +35,6 @@ export const initSquadJS = async ({
     plugins,
   };
 
-  await initState(id, getAdmins);
+  serversState[id].disposeState = await initState(id, getAdmins);
   await initPlugins(id);
 };

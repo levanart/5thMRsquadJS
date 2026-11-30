@@ -1,6 +1,8 @@
 import chalk from 'chalk';
 import { initServer, initSquadJS } from './core';
+import { initMaps } from './core/maps';
 import { registerProcessHandlers } from './core/shutdown';
+import { initLogger } from './logger';
 import { connectToDatabase } from './rnsdb';
 import { TError } from './types';
 import { getConfigs } from './utils';
@@ -12,18 +14,23 @@ const initial = async () => {
   if (configs?.length) {
     for (const config of configs) {
       try {
+        const maps = await initMaps(
+          config.mapsName,
+          initLogger(config.id, true),
+        );
         const [rcon, logs] = await initServer(config);
+
+        await connectToDatabase(config.db, config.database, config.id);
 
         await initSquadJS({
           rcon,
           logs,
           id: config.id,
           mapsName: config.mapsName,
+          maps,
           plugins: config.plugins,
           database: config.database,
         });
-
-        await connectToDatabase(config.db, config.database, config.id);
 
         console.log(
           chalk.yellow('[SquadJS]'),

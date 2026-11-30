@@ -55,17 +55,26 @@ async function top20StatsTemp(channelId, db) {
     },
   ];
 
-  const getStats = statsConfig.map((config) =>
-    leaderboard({
-      channel: channelId,
-      db,
-      sort: config.sort,
-      messageId: config.messageId,
-      authorName: config.authorName,
-      seconds: config.seconds,
-      status: config.status,
-    }),
+  const results = await Promise.allSettled(
+    statsConfig.map((config) =>
+      leaderboard({
+        channel: channelId,
+        db,
+        sort: config.sort,
+        messageId: config.messageId,
+        authorName: config.authorName,
+        seconds: config.seconds,
+        status: config.status,
+      }),
+    ),
   );
+  results.forEach((result, index) => {
+    if (result.status === 'rejected')
+      console.error(
+        `Weekly leaderboard ${statsConfig[index].sort}:`,
+        result.reason,
+      );
+  });
 }
 
 export default top20StatsTemp;

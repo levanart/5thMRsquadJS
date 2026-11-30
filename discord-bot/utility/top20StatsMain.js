@@ -56,17 +56,26 @@ async function top20StatsMain(leaderboardChannelId, db) {
     },
   ];
 
-  const getStats = statsConfig.map((config) =>
-    leaderboard({
-      channel: leaderboardChannelId,
-      db,
-      sort: config.sort,
-      messageId: config.messageId,
-      authorName: config.authorName,
-      seconds: config.seconds,
-      status: config.status,
-    }),
+  const results = await Promise.allSettled(
+    statsConfig.map((config) =>
+      leaderboard({
+        channel: leaderboardChannelId,
+        db,
+        sort: config.sort,
+        messageId: config.messageId,
+        authorName: config.authorName,
+        seconds: config.seconds,
+        status: config.status,
+      }),
+    ),
   );
+  results.forEach((result, index) => {
+    if (result.status === 'rejected')
+      console.error(
+        `Main leaderboard ${statsConfig[index].sort}:`,
+        result.reason,
+      );
+  });
 }
 
 export default top20StatsMain;

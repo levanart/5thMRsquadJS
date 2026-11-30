@@ -1,7 +1,7 @@
 import { TChatMessage } from 'squad-rcon';
 import { z } from 'zod';
 import { EVENTS } from '../constants';
-import { adminBroadcast, adminChangeLayer, adminWarn } from '../core';
+import { adminBroadcast, adminChangeLayer, adminWarn } from '../core/commands';
 import { definePlugin } from '../core/plugin';
 import { getPlayers } from './helpers';
 

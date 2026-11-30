@@ -11,6 +11,7 @@ import {
   TVehicleSeatChange,
 } from 'squad-logs';
 import { EVENTS } from '../constants';
+import { assetKey, squadAssets } from '../core/maps/assets';
 
 type AppendFn = (filePath: string, header: string, cols: unknown[]) => void;
 type FileFn = (type: string) => string;
@@ -59,6 +60,9 @@ function cleanAssetName(raw: string): string {
 
 function classifyVehicle(raw: string): string {
   const lc = (raw || '').toLowerCase();
+  const current = squadAssets.vehicles[assetKey(lc)];
+  if (current === 'heli') return 'helicopter';
+  if (current === 'logi') return 'logi';
   if (lc.includes('logi')) return 'logi';
   if (lc.includes('transport') || lc.includes('util')) return 'transport';
   if (
@@ -103,7 +107,11 @@ function classifyVehicle(raw: string): string {
     return 'mrap';
   if (lc.includes('technical') || lc.includes('ural') || lc.includes('truck'))
     return 'truck';
-  return 'other';
+  return current === 'armor'
+    ? 'apc_ifv'
+    : current === 'transport'
+      ? 'transport'
+      : 'other';
 }
 
 const FACTION_ABBR: Record<string, string> = {
@@ -123,6 +131,7 @@ const FACTION_ABBR: Record<string, string> = {
   'Insurgent Forces': 'INS',
   'Middle Eastern Alliance': 'MEA',
   'Western Private Military Contractors': 'WPMC',
+  ...squadAssets.factions,
 };
 
 function factionAbbr(fullName: string): string {

@@ -3,7 +3,7 @@ FROM node:18.18.2-bookworm
 COPY . /app
 
 WORKDIR /app
-RUN npm install
+RUN HUSKY=0 yarn install --frozen-lockfile
 RUN apt-get update && \
 	apt-get install -y ca-certificates curl iptables ipset && \
 	install -m 0755 -d /etc/apt/keyrings && \
@@ -13,4 +13,5 @@ RUN apt-get update && \
 	$(. /etc/os-release && echo "$VERSION_CODENAME") stable" | \
 	tee /etc/apt/sources.list.d/docker.list > /dev/null && \
 	apt-get update && apt-get install -y docker-compose-plugin docker-ce-cli
-CMD [ "npm", "run", "start:prod" ]
+RUN yarn build
+CMD [ "node", "lib/index.js" ]

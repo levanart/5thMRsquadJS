@@ -8,7 +8,7 @@ import {
 import { TMap } from 'squad-rcon';
 import { z } from 'zod';
 import { EVENTS } from '../constants';
-import { adminWarn } from '../core';
+import { adminWarn } from '../core/commands';
 import { definePlugin } from '../core/plugin';
 import { TPlayer } from '../types';
 

@@ -2,7 +2,11 @@ import axios from 'axios';
 import { TChatMessage } from 'squad-rcon';
 import { z } from 'zod';
 import { EVENTS } from '../constants';
-import { adminBroadcast, adminForceTeamChange, adminWarn } from '../core';
+import {
+  adminBroadcast,
+  adminForceTeamChange,
+  adminWarn,
+} from '../core/commands';
 import { definePlugin } from '../core/plugin';
 import { getUserDataWithSteamID } from '../rnsdb';
 import { getAdmins, getPlayers } from './helpers';
@@ -378,11 +382,7 @@ export default definePlugin({
       );
 
       if (!leader) {
-        adminWarn(
-          execute,
-          steamID,
-          `Отряд ${squadNumber} не найден.`,
-        );
+        adminWarn(execute, steamID, `Отряд ${squadNumber} не найден.`);
         return;
       }
 

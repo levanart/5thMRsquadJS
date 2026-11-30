@@ -1,62 +1,58 @@
-import { MongoClient } from 'mongodb';
+import { getCollection } from './database.js';
 import getSteamId64 from './getSteamID64.js';
 
 async function getSteamIdFormSubmit(interaction, steamLink, dbLink, steamApi) {
-  const clientdb = new MongoClient(dbLink);
-  const dbName = 'SquadJS';
-  const dbCollection = 'mainstats';
   const discordId = interaction.user.id;
+  await interaction.deferReply({ ephemeral: true });
   try {
     const steamId = await getSteamId64(steamApi, steamLink);
     if (!steamId) {
-      return interaction.reply({
+      return await interaction.editReply({
         content:
           'Проверьте правильность ввода STEAMID64 / Ссылки на профиль STEAM!',
-        ephemeral: true,
       });
     }
     if (steamId) {
-      await clientdb.connect();
-      const db = clientdb.db(dbName);
-      const collection = db.collection(dbCollection);
+      const collection = await getCollection(dbLink);
       const existingDiscord = await collection.findOne({
         discordid: discordId,
       });
       const existingSteam = await collection.findOne({ _id: steamId });
 
       if (!existingSteam) {
-        return interaction.reply({
+        return await interaction.editReply({
           content:
             'Пользователь не найден в списках игроков, проверьте правильность ввода Steam профиля',
-          ephemeral: true,
         });
       }
 
       if (existingSteam && existingSteam.discordid === discordId) {
-        return interaction.reply({
+        return await interaction.editReply({
           content:
             'Указанный Steam профиль уже привязан к вашему Discord аккаунту!',
-          ephemeral: true,
         });
       }
 
       if (existingSteam && existingSteam.discordid) {
-        return interaction.reply({
+        return await interaction.editReply({
           content:
             'Указанный Steam профиль уже привязан к другому Discord аккаунту. Если это ваш SteamID, обратитесь к администратору сервера.',
-          ephemeral: true,
         });
       }
 
       if (existingDiscord && existingDiscord._id) {
-        return interaction.reply({
+        return await interaction.editReply({
           content: 'Ваш Discord аккаунт уже привязан к другому Steam профилю!',
-          ephemeral: true,
         });
       }
 
       const filter = {
         _id: steamId,
+        $or: [
+          { discordid: { $exists: false } },
+          { discordid: null },
+          { discordid: '' },
+        ],
       };
 
       const update = {
@@ -65,20 +61,22 @@ async function getSteamIdFormSubmit(interaction, steamLink, dbLink, steamApi) {
         },
       };
 
-      await collection.updateOne(filter, update, {
-        upsert: true,
-      });
+      const result = await collection.updateOne(filter, update);
+      if (!result.matchedCount)
+        return await interaction.editReply({
+          content: 'Профиль уже привязан или был изменён. Попробуйте снова.',
+        });
 
-      await clientdb.close();
-
-      return interaction.reply({
+      return await interaction.editReply({
         content:
           'Steam профиль успешно привязан к аккаунту. Теперь вы можете получить статистику командой /stats в канале статистики.',
-        ephemeral: true,
       });
     }
   } catch (e) {
-    console.log('Error in steamIdFormSubmit:', e);
+    console.error('Error in steamIdFormSubmit:', e);
+    await interaction.editReply({
+      content: 'Ошибка при привязке Steam ID. Попробуйте позже.',
+    });
   }
 }
 

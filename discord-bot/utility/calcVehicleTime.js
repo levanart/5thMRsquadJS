@@ -1,4 +1,6 @@
-async function calcVehicleTime(possess) {
+import { assetKey, numberValue, squadAssets } from './gameData.js';
+
+async function calcVehicleTime(possess = {}) {
   const heavyVehicle = [
     'ZTZ99',
     'T72B3',
@@ -52,14 +54,16 @@ async function calcVehicleTime(possess) {
   let heliTime = 0;
   let heavyTime = 0;
 
-  for (let key in possess) {
-    if (heliVehicle.includes(key.split('_')[1])) {
-      heliTime = heliTime + possess[key];
-    }
-
-    if (heavyVehicle.includes(key.split('_')[1])) {
-      heavyTime = heavyTime + possess[key];
-    }
+  const heavy = new Set(heavyVehicle.map((name) => name.toLowerCase()));
+  const heli = new Set(heliVehicle.map((name) => name.toLowerCase()));
+  for (const [key, count] of Object.entries(possess ?? {})) {
+    const asset = assetKey(key);
+    const type = squadAssets.vehicles[asset];
+    const legacy = asset.replace(/^bp_/, '').split('_')[0];
+    if (type === 'heli' || (!type && heli.has(legacy)))
+      heliTime += numberValue(count);
+    if (type === 'armor' || (!type && heavy.has(legacy)))
+      heavyTime += numberValue(count);
   }
 
   return [heavyTime, heliTime];

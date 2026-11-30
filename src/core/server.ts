@@ -45,14 +45,15 @@ export const initServer = async (config: TConfig) => {
         // реджект init() глушим. Иначе при первой ошибке коннекта initServer
         // падал, и initSquadJS/initState/плагины не запускались вовсе.
         await new Promise<void>((resolve, reject) => {
-          const timeout = setTimeout(
-            () => reject(new Error('RCON: не удалось подключиться за 120с')),
-            RCON_CONNECT_TIMEOUT,
-          );
-          rcon.once('connected', () => {
+          const onConnected = () => {
             clearTimeout(timeout);
             resolve();
-          });
+          };
+          const timeout = setTimeout(() => {
+            rcon.off('connected', onConnected);
+            reject(new Error('RCON: не удалось подключиться за 120с'));
+          }, RCON_CONNECT_TIMEOUT);
+          rcon.once('connected', onConnected);
           rcon.init().catch(() => undefined);
         });
 

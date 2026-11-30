@@ -32,6 +32,7 @@ export type TServersState = {
     listener: EventEmitter;
     maps: TMaps;
     plugins: TPlugin[];
+    disposeState?: () => void;
 
     votingActive?: boolean;
     skipmap?: boolean;
@@ -129,6 +130,7 @@ export type TSquad = {
 export type TSquadJS = {
   id: number;
   mapsName: string;
+  maps?: TMaps;
   plugins: TPlugin[];
   rcon: TRcon;
   logs: TLogs;

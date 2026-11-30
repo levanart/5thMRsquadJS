@@ -1,7 +1,7 @@
 import { TApplyExplosiveDamage, TGrenadeSpawned } from 'squad-logs';
 import { z } from 'zod';
 import { EVENTS } from '../constants';
-import { adminBan } from '../core';
+import { adminBan } from '../core/commands';
 import { definePlugin } from '../core/plugin';
 import { getPlayerByController, getPlayerByPossess } from './helpers';
 

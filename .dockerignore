@@ -1,3 +1,9 @@
 .git/
 .github/
 Dockerfile
+node_modules/
+discord-bot/node_modules/
+lib/
+config.json
+.env
+discord-bot/.env

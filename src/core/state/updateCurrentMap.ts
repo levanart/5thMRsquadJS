@@ -1,22 +1,16 @@
 import { TMap } from 'squad-rcon';
-import { EVENTS, UPDATERS_REJECT_TIMEOUT } from '../../constants';
+import { EVENTS } from '../../constants';
 import { getServersState } from '../../serversState';
+import { requestState } from './request-state';
 
 export const updateCurrentMap = async (id: number) => {
-  const { execute, coreListener, logger } = getServersState(id);
+  const state = getServersState(id);
+  const { logger } = state;
 
   logger.log('Updating current map');
 
-  execute(EVENTS.SHOW_CURRENT_MAP);
-
-  return new Promise((res) => {
-    coreListener.once(EVENTS.SHOW_CURRENT_MAP, (data: TMap) => {
-      getServersState(id).currentMap = data;
-
-      logger.log('Updated current map');
-      res(true);
-    });
-
-    setTimeout(() => res(true), UPDATERS_REJECT_TIMEOUT);
+  return requestState<TMap>(state, EVENTS.SHOW_CURRENT_MAP, (data) => {
+    state.currentMap = data;
+    logger.log('Updated current map');
   });
 };

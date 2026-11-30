@@ -12,11 +12,20 @@ export default async function getCommands() {
 
   const plugins = [];
   for (const file of files) {
-    if (!file.endsWith('.js') || file === currentFileName) continue;
+    if (
+      !file.endsWith('.js') ||
+      file === currentFileName ||
+      /\.(test|spec)\.js$/.test(file) ||
+      file.endsWith('-handler.js')
+    )
+      continue;
     try {
       const command = await import(`./${file}`);
 
-      if (command.default) {
+      if (
+        command.default?.data &&
+        typeof command.default.execute === 'function'
+      ) {
         plugins.push(command.default);
       }
     } catch (err) {

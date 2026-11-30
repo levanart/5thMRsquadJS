@@ -1,5 +1,29 @@
 import { describe, expect, it } from 'vitest';
-import { splitDenseParties } from './rnsdb';
+import {
+  minuteInsertDefaults,
+  normalizeRole,
+  splitDenseParties,
+} from './rnsdb';
+
+describe('minute statistics defaults', () => {
+  it('creates complete player records without conflicting Mongo paths', () => {
+    const update = minuteInsertDefaults(
+      { steamID: '1', name: ' Player ', eosID: 'eos' },
+      { 'roles._scout': 1, 'possess.BP_X': 1, 'squad.timeplayed': 1, exp: 1 },
+    );
+    expect(update.$set).toEqual({ name: 'Player', eosID: 'eos' });
+    expect(update.$setOnInsert.roles).toBeUndefined();
+    expect(update.$setOnInsert.possess).toBeUndefined();
+    expect(update.$setOnInsert['squad.timeplayed']).toBeUndefined();
+    expect(update.$setOnInsert['squad.seed']).toBe(0);
+    expect(update.$setOnInsert.matches).toBeDefined();
+  });
+  it('normalizes current and historical role IDs', () => {
+    expect(normalizeRole('PLANMC_95_Scout_01')).toBe('_scout');
+    expect(normalizeRole('USA_Recruit')).toBe('_recruit');
+    expect(normalizeRole('IMF_Sapper_01')).toBe('_engineer');
+  });
+});
 
 const fromPairs = (pairs: Array<[string, string, number]>) => {
   const m = new Map<string, number>();

@@ -1,7 +1,7 @@
 import { TPlayerConnected, TPlayerDisconnected } from 'squad-logs';
 import { z } from 'zod';
 import { EVENTS } from '../constants';
-import { adminKick, adminWarn } from '../core';
+import { adminKick, adminWarn } from '../core/commands';
 import { definePlugin } from '../core/plugin';
 import { updatePlayers } from '../core/state/updatePlayers';
 import { TPlayer, TPlayerSquadChanged } from '../types';

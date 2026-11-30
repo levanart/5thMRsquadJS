@@ -1,7 +1,7 @@
 import { TPlayerConnected, TPlayerWounded, TSquadCreated } from 'squad-logs';
 import { z } from 'zod';
 import { EVENTS } from '../constants';
-import { adminWarn } from '../core';
+import { adminWarn } from '../core/commands';
 import { definePlugin } from '../core/plugin';
 import { TPlayerRoleChanged } from '../types';
 import { getPlayerByEOSID, getPlayerByName } from './helpers';

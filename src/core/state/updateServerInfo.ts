@@ -1,22 +1,16 @@
 import { TServerInfo } from 'squad-rcon';
-import { EVENTS, UPDATERS_REJECT_TIMEOUT } from '../../constants';
+import { EVENTS } from '../../constants';
 import { getServersState } from '../../serversState';
+import { requestState } from './request-state';
 
 export const updateServerInfo = async (id: number) => {
-  const { execute, coreListener, logger } = getServersState(id);
+  const state = getServersState(id);
+  const { logger } = state;
 
   logger.log('Updating serverinfo');
 
-  execute(EVENTS.SHOW_SERVER_INFO);
-
-  return new Promise((res) => {
-    coreListener.once(EVENTS.SHOW_SERVER_INFO, (data: TServerInfo) => {
-      getServersState(id).serverInfo = data;
-
-      logger.log('Updated serverinfo');
-      res(true);
-    });
-
-    setTimeout(() => res(true), UPDATERS_REJECT_TIMEOUT);
+  return requestState<TServerInfo>(state, EVENTS.SHOW_SERVER_INFO, (data) => {
+    state.serverInfo = data;
+    logger.log('Updated serverinfo');
   });
 };
